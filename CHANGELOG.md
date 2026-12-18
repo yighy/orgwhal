@@ -4,6 +4,13 @@ All notable changes to Orgwhal (named Narwhal up to 0.16.0). Versions follow [Se
 
 ## [Unreleased]
 
+### Added
+- Orgwhal tells other apps when it comes to the front and a few seconds after it is left, so that
+  one syncing the notes folder gets the changes made elsewhere and sends the ones just saved right
+  then: broadcasts `io.github.yighy.orgwhal.action.OPENED` and `.LEFT`, with the folder's URI in
+  `io.github.yighy.orgwhal.extra.FOLDER`, to the apps declaring a receiver for them and to Tasker
+  or Automate
+
 ## [0.40.1] - 2026-12-18
 
 ### Fixed

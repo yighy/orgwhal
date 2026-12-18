@@ -44,6 +44,7 @@ class OrgwhalApplication : Application() {
         ReminderNotifications.createChannel(this)
         ClockNotifications.createChannel(this)
         PomodoroTimer.createChannel(this)
+        AppEvents.follow(this, scope) { repository.library.value.folderUri }
 
         // Default state keywords before any file is read, then follow the setting
         repository.defaultKeywords = settings.values.value.keywords

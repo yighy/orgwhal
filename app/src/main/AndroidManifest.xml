@@ -9,6 +9,16 @@
     <!-- Lets the settings screen ask to lift battery restrictions on reminders -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- The apps told when Orgwhal is opened and left (see AppEvents.kt) -->
+    <queries>
+        <intent>
+            <action android:name="io.github.yighy.orgwhal.action.OPENED" />
+        </intent>
+        <intent>
+            <action android:name="io.github.yighy.orgwhal.action.LEFT" />
+        </intent>
+    </queries>
+
     <application
         android:name=".OrgwhalApplication"
         android:allowBackup="true"
