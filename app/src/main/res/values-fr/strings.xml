@@ -549,5 +549,5 @@
     <string name="msg_note_archived_tag">Note archivée (étiquette ARCHIVE)</string>
     <string name="settings_advanced">Avancé</string>
     <string name="settings_tell_other_apps">Prévenir les autres applis à l’ouverture et à la sortie</string>
-    <string name="settings_tell_other_apps_summary">Pour qu’une appli qui synchronise le dossier (Dirhist, Tasker, Automate…) le fasse à ce moment-là. Toute appli lancée peut écouter</string>
+    <string name="settings_tell_other_apps_summary">Pour qu’une appli qui synchronise le dossier (Tasker, Automate…) le fasse à ce moment-là. Toute appli lancée peut écouter</string>
 </resources>
