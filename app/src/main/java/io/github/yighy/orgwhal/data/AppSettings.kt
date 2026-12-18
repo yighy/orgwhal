@@ -112,6 +112,8 @@ class AppSettings(context: Context) {
         val addCreatedToNewNotes: Boolean = false,
         /** A note changed gets its LAST_MODIFIED property set to the time. */
         val addModified: Boolean = false,
+        /** Tell other apps when Orgwhal is opened and left (see AppEvents). */
+        val tellOtherApps: Boolean = false,
         /** Set reminders as alarm clock alarms (the most reliable; an alarm icon shows). */
         val useAlarmClock: Boolean = false,
         /** How long the notification's snooze button puts a reminder off. */
@@ -159,6 +161,7 @@ class AppSettings(context: Context) {
             hiddenProperties = parseProperties(prefs.getString(KEY_HIDDEN_PROPERTIES, null).orEmpty()),
             addCreatedToNewNotes = prefs.getBoolean(KEY_ADD_CREATED, false),
             addModified = prefs.getBoolean(KEY_ADD_MODIFIED, false),
+            tellOtherApps = prefs.getBoolean(KEY_TELL_OTHER_APPS, false),
             useAlarmClock = prefs.getBoolean(KEY_ALARM_CLOCK, false),
             snoozeMinutes = prefs.getInt(KEY_SNOOZE_MINUTES, 60),
             pomodoroEnabled = prefs.getBoolean(KEY_POMODORO_ENABLED, false),
@@ -302,6 +305,8 @@ class AppSettings(context: Context) {
 
     fun setAddModified(on: Boolean) = save({ putBoolean(KEY_ADD_MODIFIED, on) }) { it.copy(addModified = on) }
 
+    fun setTellOtherApps(on: Boolean) = save({ putBoolean(KEY_TELL_OTHER_APPS, on) }) { it.copy(tellOtherApps = on) }
+
     fun setUseAlarmClock(on: Boolean) = save({ putBoolean(KEY_ALARM_CLOCK, on) }) { it.copy(useAlarmClock = on) }
 
     fun setSnoozeMinutes(minutes: Int) = save({ putInt(KEY_SNOOZE_MINUTES, minutes) }) { it.copy(snoozeMinutes = minutes) }
@@ -355,6 +360,7 @@ class AppSettings(context: Context) {
         private const val KEY_HIDDEN_PROPERTIES = "hidden_properties"
         private const val KEY_ADD_CREATED = "add_created_to_new_notes"
         private const val KEY_ADD_MODIFIED = "add_modified"
+        private const val KEY_TELL_OTHER_APPS = "tell_other_apps"
         private const val KEY_ALARM_CLOCK = "use_alarm_clock"
         private const val KEY_SNOOZE_MINUTES = "snooze_minutes"
         private const val KEY_POMODORO_ENABLED = "pomodoro_enabled"

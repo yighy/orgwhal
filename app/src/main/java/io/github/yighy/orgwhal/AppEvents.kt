@@ -17,7 +17,8 @@ import kotlinx.coroutines.launch
  * the notes folder can do it then: get the changes made elsewhere as Orgwhal opens, send the ones
  * just saved once it is left. The broadcasts [OPENED] and [LEFT] carry the folder's URI in
  * [EXTRA_FOLDER]. They go to every app that declares a receiver for them in its manifest, and to
- * receivers registered while running (Tasker, Automate). With no such app nothing happens.
+ * receivers registered while running (Tasker, Automate). Off by default: any app running could
+ * listen, so nothing is sent until *Settings → Advanced* turns it on.
  */
 object AppEvents {
     const val OPENED = "io.github.yighy.orgwhal.action.OPENED"
@@ -27,16 +28,16 @@ object AppEvents {
     // Long enough for the note being edited to be saved once the app is left
     private const val AFTER_LEAVING_MS = 3_000L
 
-    fun follow(app: Application, scope: CoroutineScope, folder: () -> Uri?) {
+    fun follow(app: Application, scope: CoroutineScope, on: () -> Boolean, folder: () -> Uri?) {
         var leaving: Job? = null
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 leaving?.cancel()
-                send(app, OPENED, folder())
+                if (on()) send(app, OPENED, folder())
             }
 
             override fun onStop(owner: LifecycleOwner) {
-                leaving = scope.launch { delay(AFTER_LEAVING_MS); send(app, LEFT, folder()) }
+                leaving = scope.launch { delay(AFTER_LEAVING_MS); if (on()) send(app, LEFT, folder()) }
             }
         })
     }

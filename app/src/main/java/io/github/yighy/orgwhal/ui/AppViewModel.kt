@@ -283,6 +283,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setAddCreatedToNewNotes(on: Boolean) = appSettings.setAddCreatedToNewNotes(on)
     fun setAddModified(on: Boolean) = appSettings.setAddModified(on)
 
+    fun setTellOtherApps(on: Boolean) = appSettings.setTellOtherApps(on)
+
     fun setUseAlarmClock(on: Boolean) = appSettings.setUseAlarmClock(on)
 
     fun setSnoozeMinutes(minutes: Int) = appSettings.setSnoozeMinutes(minutes)

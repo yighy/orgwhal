@@ -519,4 +519,7 @@
     <string name="archived_tag_parent">Archived with %1$s (ARCHIVE tag)</string>
     <string name="archived_tag_text">Left in its notebook, out of the agenda and the search</string>
     <string name="msg_note_archived_tag">Archived note (ARCHIVE tag)</string>
+    <string name="settings_advanced">Advanced</string>
+    <string name="settings_tell_other_apps">Tell other apps when Orgwhal is opened and left</string>
+    <string name="settings_tell_other_apps_summary">So that an app syncing the folder (Dirhist, Tasker, Automate…) does it right then. Any app running can listen</string>
 </resources>

@@ -547,4 +547,7 @@
     <string name="archived_tag_parent">Archivée avec %1$s (étiquette ARCHIVE)</string>
     <string name="archived_tag_text">Gardée dans son carnet, hors de l’agenda et de la recherche</string>
     <string name="msg_note_archived_tag">Note archivée (étiquette ARCHIVE)</string>
+    <string name="settings_advanced">Avancé</string>
+    <string name="settings_tell_other_apps">Prévenir les autres applis à l’ouverture et à la sortie</string>
+    <string name="settings_tell_other_apps_summary">Pour qu’une appli qui synchronise le dossier (Dirhist, Tasker, Automate…) le fasse à ce moment-là. Toute appli lancée peut écouter</string>
 </resources>

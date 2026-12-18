@@ -319,6 +319,14 @@ fun SettingsScreen(
                 },
             )
 
+            SectionHeader(stringResource(R.string.settings_advanced))
+            SwitchItem(
+                title = stringResource(R.string.settings_tell_other_apps),
+                summary = stringResource(R.string.settings_tell_other_apps_summary),
+                checked = settings.tellOtherApps,
+                onCheckedChange = viewModel::setTellOtherApps,
+            )
+
             SectionHeader(stringResource(R.string.settings_about))
             val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
             ListItem(
