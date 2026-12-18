@@ -4,6 +4,8 @@ All notable changes to Orgwhal (named Narwhal up to 0.16.0). Versions follow [Se
 
 ## [Unreleased]
 
+## [0.40.1] - 2026-12-18
+
 ### Fixed
 - Scrolling a little slanted no longer slides the note under the finger: a note slides only when
   the finger goes clearly sideways, otherwise the list scrolls
@@ -662,7 +664,8 @@ All notable changes to Orgwhal (named Narwhal up to 0.16.0). Versions follow [Se
 - First prototype: notebooks from a folder of `.org` files, outline, note editing, search, tags,
   and `id:` links to other notes
 
-[Unreleased]: https://github.com/yighy/orgwhal/compare/v0.40.0...HEAD
+[Unreleased]: https://github.com/yighy/orgwhal/compare/v0.40.1...HEAD
+[0.40.1]: https://github.com/yighy/orgwhal/compare/v0.40.0...v0.40.1
 [0.40.0]: https://github.com/yighy/orgwhal/compare/v0.39.2...v0.40.0
 [0.39.2]: https://github.com/yighy/orgwhal/compare/v0.39.1...v0.39.2
 [0.39.1]: https://github.com/yighy/orgwhal/compare/v0.39.0...v0.39.1

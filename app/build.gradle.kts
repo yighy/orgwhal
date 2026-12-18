@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.yighy.orgwhal"
         minSdk = 26
         targetSdk = 36
-        versionCode = 62
-        versionName = "0.40.0"
+        versionCode = 63
+        versionName = "0.40.1"
     }
 
     // Release signing key, kept out of the repository (keystore.properties at the project root)
