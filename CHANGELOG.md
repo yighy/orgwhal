@@ -4,6 +4,10 @@ All notable changes to Orgwhal (named Narwhal up to 0.16.0). Versions follow [Se
 
 ## [Unreleased]
 
+### Fixed
+- Scrolling a little slanted no longer slides the note under the finger: a note slides only when
+  the finger goes clearly sideways, otherwise the list scrolls
+
 ## [0.40.0] - 2026-11-24
 
 ### Changed

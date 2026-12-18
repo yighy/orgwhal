@@ -11,7 +11,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.Text
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.positionChange
+import kotlin.math.abs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -167,31 +172,24 @@ fun SwipeRow(
                 .background(MaterialTheme.colorScheme.surface)
                 .pointerInput(revealPx, triggerPx, enabled) {
                     if (!enabled) return@pointerInput
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            scope.launch {
-                                when {
-                                    offset.value > triggerPx -> {
-                                        currentOnSwipeRight()
-                                        offset.animateTo(0f, spatial)
-                                    }
-                                    offset.value < -revealPx / 2 -> {
-                                        currentOnOpenChange(true)
-                                        offset.animateTo(-revealPx, spatial)
-                                    }
-                                    else -> {
-                                        if (offset.value < 0f) currentOnOpenChange(false)
-                                        offset.animateTo(0f, spatial)
-                                    }
-                                }
-                                armed = false
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        // A swipe only when the finger goes clearly sideways: a scroll a little
+                        // slanted is left to the list, instead of sliding the row
+                        val decide = viewConfiguration.touchSlop * 1.5f
+                        var moved = Offset.Zero
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                            if (!change.pressed || change.isConsumed) return@awaitEachGesture
+                            moved += change.positionChange()
+                            if (moved.getDistance() > decide) {
+                                if (abs(moved.x) <= abs(moved.y) * 2) return@awaitEachGesture
+                                change.consume()
+                                break
                             }
-                        },
-                        onDragCancel = {
-                            scope.launch { offset.animateTo(0f, spatial) }
-                            armed = false
-                        },
-                        onHorizontalDrag = { change, delta ->
+                        }
+                        val ended = horizontalDrag(down.id) { change ->
+                            val delta = change.positionChange().x
                             change.consume()
                             val min = if (actions.isEmpty()) 0f else -revealPx * 1.15f
                             val next = (offset.value + delta).coerceIn(min, triggerPx * 1.5f)
@@ -201,8 +199,26 @@ fun SwipeRow(
                                 if (nowArmed) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
                             scope.launch { offset.snapTo(next) }
-                        },
-                    )
+                        }
+                        scope.launch {
+                            when {
+                                !ended -> offset.animateTo(0f, spatial)
+                                offset.value > triggerPx -> {
+                                    currentOnSwipeRight()
+                                    offset.animateTo(0f, spatial)
+                                }
+                                offset.value < -revealPx / 2 -> {
+                                    currentOnOpenChange(true)
+                                    offset.animateTo(-revealPx, spatial)
+                                }
+                                else -> {
+                                    if (offset.value < 0f) currentOnOpenChange(false)
+                                    offset.animateTo(0f, spatial)
+                                }
+                            }
+                            armed = false
+                        }
+                    }
                 },
         ) {
             content()
