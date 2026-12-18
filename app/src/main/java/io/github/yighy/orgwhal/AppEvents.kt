@@ -15,15 +15,18 @@ import kotlinx.coroutines.launch
 /**
  * Tells other apps when Orgwhal is opened and when it is left, so that one that syncs or backs up
  * the notes folder can do it then: get the changes made elsewhere as Orgwhal opens, send the ones
- * just saved once it is left. The broadcasts [OPENED] and [LEFT] carry the folder's URI in
- * [EXTRA_FOLDER]. They go to every app that declares a receiver for them in its manifest, and to
- * receivers registered while running (Tasker, Automate). Off by default: any app running could
- * listen, so nothing is sent until *Settings → Advanced* turns it on.
+ * just saved once it is left. These are the shared announcements [OPENED] and [LEFT], which any
+ * app may send: the sender names itself in [EXTRA_PACKAGE] and [EXTRA_APP_NAME], and Orgwhal adds
+ * the folder's URI in [EXTRA_FOLDER]. They go to every app that declares a receiver for them in its
+ * manifest, and to receivers registered while running (Tasker, Automate). Off by default: any app
+ * running could listen, so nothing is sent until *Settings → Advanced* turns it on.
  */
 object AppEvents {
-    const val OPENED = "io.github.yighy.orgwhal.action.OPENED"
-    const val LEFT = "io.github.yighy.orgwhal.action.LEFT"
-    const val EXTRA_FOLDER = "io.github.yighy.orgwhal.extra.FOLDER"
+    const val OPENED = "io.github.yighy.action.APP_OPENED"
+    const val LEFT = "io.github.yighy.action.APP_LEFT"
+    const val EXTRA_PACKAGE = "io.github.yighy.extra.PACKAGE"
+    const val EXTRA_APP_NAME = "io.github.yighy.extra.APP_NAME"
+    const val EXTRA_FOLDER = "io.github.yighy.extra.FOLDER"
 
     // Long enough for the note being edited to be saved once the app is left
     private const val AFTER_LEAVING_MS = 3_000L
@@ -43,7 +46,10 @@ object AppEvents {
     }
 
     private fun send(context: Context, action: String, folder: Uri?) {
-        fun intent() = Intent(action).apply { folder?.let { putExtra(EXTRA_FOLDER, it.toString()) } }
+        fun intent() = Intent(action)
+            .putExtra(EXTRA_PACKAGE, context.packageName)
+            .putExtra(EXTRA_APP_NAME, context.getString(R.string.app_name))
+            .apply { folder?.let { putExtra(EXTRA_FOLDER, it.toString()) } }
         // Receivers declared in a manifest only get a broadcast sent to their app; the manifest's
         // <queries> lets Orgwhal see the apps that have one
         val apps = runCatching {

@@ -12,10 +12,10 @@
     <!-- The apps told when Orgwhal is opened and left (see AppEvents.kt) -->
     <queries>
         <intent>
-            <action android:name="io.github.yighy.orgwhal.action.OPENED" />
+            <action android:name="io.github.yighy.action.APP_OPENED" />
         </intent>
         <intent>
-            <action android:name="io.github.yighy.orgwhal.action.LEFT" />
+            <action android:name="io.github.yighy.action.APP_LEFT" />
         </intent>
     </queries>
 
