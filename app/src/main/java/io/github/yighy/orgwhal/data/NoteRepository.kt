@@ -100,7 +100,10 @@ class NoteRepository(context: Context) {
         refresh()
     }
 
-    private fun folder(): OrgFolder? = _library.value.folderUri?.let { OrgFolder(resolver, it) }
+    /** Told of each file Orgwhal writes, creates, renames or deletes in the folder. */
+    var onFileChanged: (Uri) -> Unit = {}
+
+    private fun folder(): OrgFolder? = _library.value.folderUri?.let { OrgFolder(resolver, it) { file -> onFileChanged(file) } }
 
     suspend fun setFolder(uri: Uri) {
         resolver.takePersistableUriPermission(

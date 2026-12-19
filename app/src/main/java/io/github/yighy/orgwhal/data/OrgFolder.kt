@@ -10,8 +10,11 @@ import android.provider.DocumentsContract.Document
 /** What is on disk after a save is not what was written. */
 class FileNotSavedException : IOException("The file was not saved correctly")
 
-/** Reads and writes .org files in a folder picked by the user (Storage Access Framework). */
-class OrgFolder(private val resolver: ContentResolver, val treeUri: Uri) {
+/**
+ * Reads and writes .org files in a folder picked by the user (Storage Access Framework).
+ * [onChanged] is told of each file written, created, renamed (its new URI) or deleted.
+ */
+class OrgFolder(private val resolver: ContentResolver, val treeUri: Uri, private val onChanged: (Uri) -> Unit = {}) {
 
     data class FileRef(val uri: Uri, val name: String, val path: String, val lastModified: Long)
 
@@ -87,11 +90,13 @@ class OrgFolder(private val resolver: ContentResolver, val treeUri: Uri) {
         val written = resolver.openInputStream(uri)?.use { it.readBytes() }
         if (written == null || !written.contentEquals(bytes)) throw FileNotSavedException()
         justWritten = uri to text
+        onChanged(uri)
     }
 
     /** Deletes the file from the folder. */
     fun delete(uri: Uri) {
         if (!DocumentsContract.deleteDocument(resolver, uri)) error("Cannot delete $uri")
+        onChanged(uri)
     }
 
     /** The document at [relativePath] ("Download/document.txt") in the folder, or null. */
@@ -112,7 +117,7 @@ class OrgFolder(private val resolver: ContentResolver, val treeUri: Uri) {
 
     /** Renames the file in its folder; returns its new URI. */
     fun rename(uri: Uri, name: String): Uri =
-        DocumentsContract.renameDocument(resolver, uri, name) ?: error("Cannot rename to $name")
+        (DocumentsContract.renameDocument(resolver, uri, name) ?: error("Cannot rename to $name")).also(onChanged)
 
     /** Creates an empty file at [relativePath] ("notes/gtd.org_archive"), named as given, in a folder that exists. */
     fun createFileAt(relativePath: String): Uri {
@@ -124,7 +129,8 @@ class OrgFolder(private val resolver: ContentResolver, val treeUri: Uri) {
         }
         val name = relativePath.substringAfterLast('/')
         // Generic MIME type so the provider keeps the name as given
-        return DocumentsContract.createDocument(resolver, parent, "application/octet-stream", name) ?: error("Cannot create $name")
+        return (DocumentsContract.createDocument(resolver, parent, "application/octet-stream", name) ?: error("Cannot create $name"))
+            .also(onChanged)
     }
 
     /** Creates an empty .org file at the root of the folder. */
@@ -132,7 +138,7 @@ class OrgFolder(private val resolver: ContentResolver, val treeUri: Uri) {
         val parent = DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
         val fileName = if (name.endsWith(".org", ignoreCase = true)) name else "$name.org"
         // Generic MIME type so the provider keeps the .org extension as given
-        return DocumentsContract.createDocument(resolver, parent, "application/octet-stream", fileName)
-            ?: error("Cannot create $fileName")
+        return (DocumentsContract.createDocument(resolver, parent, "application/octet-stream", fileName)
+            ?: error("Cannot create $fileName")).also(onChanged)
     }
 }

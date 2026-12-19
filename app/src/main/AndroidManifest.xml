@@ -17,6 +17,9 @@
         <intent>
             <action android:name="io.github.yighy.action.APP_LEFT" />
         </intent>
+        <intent>
+            <action android:name="io.github.yighy.action.FILE_CHANGED" />
+        </intent>
     </queries>
 
     <application

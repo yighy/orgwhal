@@ -73,12 +73,15 @@ parts of a file that Orgwhal doesn't change stay exactly as they were.
 
 ### Syncing
 - Files changed by another app, or by Syncthing, are read again within seconds.
-- Orgwhal can tell other apps when it is opened and a few seconds after it is left, so that an
-  app syncing or backing up the folder can do it right then (off by default: *Settings →
-  Advanced*). It sends the shared broadcasts `io.github.yighy.action.APP_OPENED` and
-  `io.github.yighy.action.APP_LEFT`, naming itself in the extras `io.github.yighy.extra.PACKAGE`
-  and `io.github.yighy.extra.APP_NAME`, with the folder's URI in `io.github.yighy.extra.FOLDER`,
-  to every app that declares a receiver for them, and to Tasker or Automate.
+- Orgwhal can tell other apps when it is opened, a few seconds after it is left, and each time it
+  saves a file (even from a reminder's notification), so that an app syncing or backing up the
+  folder can do it right then (off by default: *Settings → Advanced*). It sends the shared
+  broadcasts `io.github.yighy.action.APP_OPENED`, `io.github.yighy.action.APP_LEFT` and
+  `io.github.yighy.action.FILE_CHANGED`, naming itself in the extras
+  `io.github.yighy.extra.PACKAGE` and `io.github.yighy.extra.APP_NAME`, with the folder's URI in
+  `io.github.yighy.extra.FOLDER` and, for a saved file, the file's in `io.github.yighy.extra.FILE`,
+  to every app that declares a receiver for them, and to Tasker or Automate. Saves follow each
+  other without waiting: the listener gathers them.
 
 ### Sharing
 - Share a page from another app (a browser, for example) to Orgwhal: it becomes a note in an
