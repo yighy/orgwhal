@@ -1,6 +1,22 @@
 package io.github.yighy.orgwhal.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ScrollState
@@ -213,6 +229,16 @@ private fun FastScroller(
     var kept by remember { mutableStateOf(emptyList<Mark>()) }
     // How many parts the edge is zoomed into
     var depth by remember { mutableIntStateOf(0) }
+    // The edge changed by zooming: the handle glides from where it was to where the list is
+    var jumps by remember { mutableIntStateOf(0) }
+    var jumpFrom by remember { mutableFloatStateOf(0f) }
+    val jump = remember { Animatable(1f) }
+    LaunchedEffect(jumps) {
+        if (jumps > 0) {
+            jump.snapTo(0f)
+            jump.animateTo(1f, tween(ZOOM_MS, easing = FastOutSlowInEasing))
+        }
+    }
     LaunchedEffect(interactions) {
         interactions.interactions.collect { if (it is DragInteraction.Start) byHand = true }
     }
@@ -273,56 +299,71 @@ private fun FastScroller(
             kept = shownMarks
             // The title the list is at: the last one above the handle
             val current = shownMarks.lastOrNull { it.at <= f + 0.0001f }
-            shownMarks.forEach { m ->
-                val active = m === current
-                Text(
-                    // The part the handle is at, to zoom into
-                    if (active && m.zoom != null) "‹ ${m.title}" else m.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = when {
-                        active -> MaterialTheme.colorScheme.onPrimaryContainer
-                        m.level < 0 -> MaterialTheme.colorScheme.onSecondaryContainer
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    fontWeight = if (m.level < 0) FontWeight.Bold else null,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .offset { IntOffset(0, (m.at * range + (thumb - gap) / 2).roundToInt()) }
-                        .padding(end = 40.dp)
-                        .widthIn(max = 220.dp)
-                        .background(
-                            when {
-                                active -> MaterialTheme.colorScheme.primaryContainer
-                                m.level < 0 -> MaterialTheme.colorScheme.secondaryContainer
-                                else -> MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            RoundedCornerShape(8.dp),
-                        )
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                )
+            // The index comes in from the edge, and slides aside for the next as the handle zooms
+            AnimatedContent(
+                Index(depth, shownMarks),
+                Modifier.fillMaxHeight(),
+                transitionSpec = {
+                    val time = tween<IntOffset>(ZOOM_MS, easing = FastOutSlowInEasing)
+                    when {
+                        initialState.marks.isEmpty() ->
+                            fadeIn(tween(ZOOM_MS)) + slideInHorizontally(time) { it / 4 } togetherWith fadeOut(tween(0))
+                        targetState.marks.isEmpty() ->
+                            fadeIn(tween(0)) togetherWith fadeOut(tween(ZOOM_MS / 2))
+                        else -> {
+                            // Deeper from the right, back out from the left
+                            val way = if (targetState.depth > initialState.depth) 1 else -1
+                            fadeIn(tween(ZOOM_MS)) + slideInHorizontally(time) { way * it / 3 } togetherWith
+                                fadeOut(tween(ZOOM_MS / 2)) + slideOutHorizontally(time) { -way * it / 3 }
+                        }
+                    } using SizeTransform(clip = false)
+                },
+                contentAlignment = Alignment.TopEnd,
+                contentKey = { if (it.marks.isEmpty()) -1 else it.depth },
+                label = "index",
+            ) { index ->
+                Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.TopEnd) {
+                    index.marks.forEach { m ->
+                        key(m) {
+                            IndexTitle(m, active = m === current && index.marks === shownMarks, range, thumb, gap)
+                        }
+                    }
+                }
             }
             Row(
-                Modifier.offset { IntOffset(0, (f * range).roundToInt().also { laidOut = it.toFloat() }) },
+                Modifier.offset {
+                    val p = jump.value
+                    val at = if (p < 1f) jumpFrom + (f - jumpFrom) * p else f
+                    IntOffset(0, (at * range).roundToInt().also { laidOut = it.toFloat() })
+                },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val text = if (dragging && shownMarks.isEmpty()) label?.invoke() else null
-                if (text != null) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        shadowElevation = 2.dp,
-                    ) {
-                        Text(
-                            text,
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 240.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
+                // The last words kept for the bubble to fade with
+                var said by remember { mutableStateOf("") }
+                if (text != null) said = text
+                AnimatedVisibility(
+                    text != null,
+                    enter = fadeIn(tween(ZOOM_MS / 2)) + scaleIn(tween(ZOOM_MS / 2), 0.8f, TransformOrigin(1f, 0.5f)),
+                    exit = fadeOut(tween(ZOOM_MS / 2)) + scaleOut(tween(ZOOM_MS / 2), 0.8f, TransformOrigin(1f, 0.5f)),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            shadowElevation = 2.dp,
+                        ) {
+                            Text(
+                                said,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 240.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
                     }
-                    Spacer(Modifier.width(4.dp))
                 }
                 Box(
                     Modifier
@@ -361,6 +402,8 @@ private fun FastScroller(
                                             else -> false
                                         }
                                         if (zoomed) {
+                                            jumpFrom = laidOut / currentRange
+                                            jumps++
                                             kept = emptyList()
                                             held = currentFraction()
                                             held0 = held
@@ -393,19 +436,64 @@ private fun FastScroller(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        Modifier
-                            .size(width = if (dragging) 8.dp else 6.dp, height = 40.dp)
-                            .background(
-                                if (dragging) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                RoundedCornerShape(50),
-                            ),
+                    val width by animateDpAsState(if (dragging) 8.dp else 6.dp, label = "thumb width")
+                    val color by animateColorAsState(
+                        if (dragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        label = "thumb color",
                     )
+                    Box(Modifier.size(width = width, height = 40.dp).background(color, RoundedCornerShape(50)))
                 }
             }
         }
     }
+}
+
+/** The titles [FastScroller]'s index shows, and how many parts it is zoomed into. */
+private class Index(val depth: Int, val marks: List<Mark>)
+
+/** A title of [FastScroller]'s index, lighting up as the list comes to it. */
+@Composable
+private fun IndexTitle(m: Mark, active: Boolean, range: Float, thumb: Float, gap: Float) {
+    val colors = MaterialTheme.colorScheme
+    val back by animateColorAsState(
+        when {
+            active -> colors.primaryContainer
+            m.level < 0 -> colors.secondaryContainer
+            else -> colors.surfaceContainerHigh
+        },
+        tween(ZOOM_MS / 2),
+        label = "title back",
+    )
+    val fore by animateColorAsState(
+        when {
+            active -> colors.onPrimaryContainer
+            m.level < 0 -> colors.onSecondaryContainer
+            else -> colors.onSurfaceVariant
+        },
+        tween(ZOOM_MS / 2),
+        label = "title text",
+    )
+    val grow by animateFloatAsState(if (active) 1.08f else 1f, label = "title size")
+    Text(
+        // The part the handle is at, to zoom into
+        if (active && m.zoom != null) "‹ ${m.title}" else m.title,
+        style = MaterialTheme.typography.labelLarge,
+        color = fore,
+        fontWeight = if (m.level < 0) FontWeight.Bold else null,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .offset { IntOffset(0, (m.at * range + (thumb - gap) / 2).roundToInt()) }
+            .padding(end = 40.dp)
+            .graphicsLayer {
+                scaleX = grow
+                scaleY = grow
+                transformOrigin = TransformOrigin(1f, 0.5f)
+            }
+            .widthIn(max = 220.dp)
+            .background(back, RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
 }
 
 /** How many screens long a list must be for [FastScroller] to show. */
@@ -418,6 +506,9 @@ private val THUMB_HEIGHT = 48.dp
 
 /** How far the handle slides sideways to zoom into a part or back out. */
 private val ZOOM_STEP = 40.dp
+
+/** How long the index takes to come in or zoom. */
+private const val ZOOM_MS = 250
 
 /** The room a title of the index takes along the edge. */
 private val MARK_GAP = 28.dp
