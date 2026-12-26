@@ -9,12 +9,11 @@ All notable changes to Orgwhal (named Narwhal up to 0.16.0). Versions follow [Se
   with it, so the text takes the whole screen; both come back as soon as it scrolls up. The bar
   stays while editing
 - The button for going to the bottom of a long list or note is now a handle on the right edge:
-  held and slid, it goes anywhere in the list at once, with a bubble saying where (the top-level
-  note in a notebook, the day in the agenda, how far in a note). In a notebook, the top-level
-  notes' titles line the edge while it is held, as an index: slid onto one, the handle stops and
-  brings that note to the top. The next levels show too while they fit, and slid left the handle
-  zooms into the part it is at, the edge then running along that part with its sub-notes; slid
-  right, back out. The jump to the end of an unfolded note's sub-notes goes with the button
+  held and slid, it goes anywhere in the list at once, with a bubble saying where (the day in the
+  agenda, how far in a note). In a notebook, holding it opens a table of contents beside it: the
+  top-level notes and the parts the handle is in, sub-notes indented. Slid, it goes from title to
+  title, each brought to the top of the list; staying a moment on a part opens it, and it closes
+  once left. The jump to the end of an unfolded note's sub-notes goes with the button
 
 ## [0.42.0] - 2026-12-19
 

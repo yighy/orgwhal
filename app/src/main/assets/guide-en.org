@@ -10,7 +10,7 @@ Orgwhal reads and writes the =.org= files of a folder on the phone (synced with 
 - Choose the folder in *Settings → Notes → Folder*.
 - Files changed by another app are read again within seconds.
 - Pull the list down to reload the folder.
-- In a long list or note, scrolling brings up a handle on the right edge: hold it and slide to go anywhere at once, the bottom of the edge being the end. In a notebook, the titles of the top-level notes line the edge while you hold it: slide onto one to bring that note to the top, then slide left to see its own sub-notes along the whole edge, and right to come back. With only a few top-level notes, the next level shows as well. Elsewhere a bubble beside it says where you are: the day in the agenda, how far in a note. A tap on the top bar goes back to the top.
+- In a long list or note, scrolling brings up a handle on the right edge: hold it and slide to go anywhere at once, the bottom of the edge being the end. In a notebook, holding it opens a table of contents beside it: slide from title to title to bring each note to the top, and stay a moment on a part to open it and see its sub-notes. Elsewhere a bubble beside it says where you are: the day in the agenda, how far in a note. A tap on the top bar goes back to the top.
 - In a notebook, scrolling past a note with sub-notes or a long content leaves its title at the top, with the notes around it: tap one to come back up to it. *Settings → Parent notes while scrolling* shows them on one line, stacked as in the outline (the three nearest), or not at all.
 
 ** Notebooks
