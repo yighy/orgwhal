@@ -4,6 +4,11 @@ All notable changes to Orgwhal (named Narwhal up to 0.16.0). Versions follow [Se
 
 ## [Unreleased]
 
+### Changed
+- Reading a note, its top bar slides away as the note scrolls down, and the new note button
+  with it, so the text takes the whole screen; both come back as soon as it scrolls up. The bar
+  stays while editing
+
 ## [0.42.0] - 2026-12-19
 
 ### Added

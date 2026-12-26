@@ -127,6 +127,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -160,7 +161,9 @@ import io.github.yighy.orgwhal.core.Placement
 import io.github.yighy.orgwhal.data.NoteRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.animation.core.animate
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
 import io.github.yighy.orgwhal.core.NoteEdit
@@ -481,14 +484,25 @@ fun NoteScreen(
 
     val scrollState = rememberScrollState()
     val stickyTables = remember { StickyTables(scrollState) }
+    // Reading, the bar slides away as the note scrolls down and comes back as soon as it scrolls
+    // up; it stays while editing, the caret moving the page
+    val reading = editing == Editing.None && !keyboard
+    val barBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll = { reading })
+    val barState = barBehavior.state
+    LaunchedEffect(reading) {
+        if (!reading && barState.heightOffset != 0f) animate(barState.heightOffset, 0f) { v, _ -> barState.heightOffset = v }
+    }
+    val barShown by remember { derivedStateOf { barState.collapsedFraction < 0.5f } }
     Scaffold(
         modifier = Modifier
             .sharedContainer("note-${note.fileUri}#${note.index}", RectangleShape)
+            .nestedScroll(barBehavior.nestedScrollConnection)
             .imePadding(),
         topBar = {
             TopAppBar(
                 title = {},
                 colors = blendedTopBarColors(),
+                scrollBehavior = barBehavior,
                 modifier = Modifier.tapToTop { scrollState.animateScrollTo(0) },
                 navigationIcon = {
                     IconButton(onClick = ::leave) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
@@ -647,7 +661,7 @@ fun NoteScreen(
             }
         },
         floatingActionButton = {
-            // New note above, under or below this one; hidden while typing and until the note exists
+            // New note above, under or below this one; hidden while typing, with the bar, and until the note exists
             if (newNote == null) {
                 FloatingActionButtonMenu(
                     expanded = fabMenu,
@@ -656,7 +670,7 @@ fun NoteScreen(
                             checked = fabMenu,
                             onCheckedChange = { commit(); fabMenu = it },
                             modifier = Modifier.animateFloatingActionButton(
-                                visible = (editing == Editing.None && !WindowInsets.isImeVisible) || fabMenu,
+                                visible = (editing == Editing.None && !WindowInsets.isImeVisible && barShown) || fabMenu,
                                 alignment = Alignment.BottomEnd,
                             ),
                         ) {
