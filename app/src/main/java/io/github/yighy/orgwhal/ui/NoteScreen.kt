@@ -1125,8 +1125,8 @@ fun NoteScreen(
             )
         }
         // Over the page, not while typing
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.BottomCenter) {
-            JumpButton(scrollState, Modifier.padding(bottom = 16.dp), enabled = !keyboard)
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopEnd) {
+            FastScroller(scrollState, enabled = !keyboard)
         }
     }
 

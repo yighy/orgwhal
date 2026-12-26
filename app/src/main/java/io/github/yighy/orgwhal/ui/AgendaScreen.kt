@@ -153,7 +153,7 @@ fun AgendaScreen(
                     agendaItems(viewModel, library, agenda, today)
                 }
             }
-            JumpButton(listState, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
+            FastScroller(listState, Modifier.align(Alignment.TopEnd), label = { agendaDayLabel(it.key, today) })
         }
     }
 }
@@ -187,6 +187,15 @@ fun LazyListScope.agendaItems(
             AgendaRow(viewModel, library, entry, today, overdue = false)
         }
     }
+}
+
+/** The day an item of [agendaItems] is under, from its key, for the list's fast scroller. */
+@Composable
+fun agendaDayLabel(key: Any, today: LocalDate): String? {
+    val k = key as? String ?: return null
+    if (k.startsWith("overdue")) return stringResource(R.string.overdue)
+    val date = runCatching { LocalDate.parse(k.removePrefix("day-").removePrefix("empty-").take(10)) }.getOrNull() ?: return null
+    return dayLabel(date, today)
 }
 
 private fun entryKey(entry: Agenda.Entry) = "${entry.note.fileUri}#${entry.note.index}#${entry.kind}#${entry.time}"

@@ -288,11 +288,17 @@ fun NotebookScreen(
             if (selecting) {
                 SelectionToolbar(viewModel, file, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
             } else if (!viewModel.searchActive) {
-                JumpButton(
+                // The header, then one item per note, those folded away of no height
+                FastScroller(
                     listState,
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+                    Modifier.align(Alignment.TopEnd),
                     enabled = prefaceDraft == null,
-                    section = { outlineJumpEnd(listState, file.notes, shownNotes) },
+                    rows = { listOf(0) + shownNotes.sorted().map { it + 1 } },
+                    label = { item ->
+                        file.notes.getOrNull(item.index - 1)?.let { note ->
+                            displayTitle((NoteTree.ancestors(file.notes, note.index).firstOrNull() ?: note).title)
+                        }
+                    },
                 )
             }
         }
@@ -820,18 +826,6 @@ private val LONG_NOTE_HEIGHT = 150.dp
 
 /** How many notes around what is shown stay one under the other, the nearest. */
 private const val STACKED_MAX = 3
-
-/**
- * The list item a short jump goes to in a notebook's outline ([NoteTree.jumpEnd]): the header
- * comes first, then one item per note, folded ones of no height.
- */
-private fun outlineJumpEnd(state: LazyListState, notes: List<OrgNote>, shown: Set<Int>): Int? {
-    val info = state.layoutInfo
-    val rows = info.visibleItemsInfo.filter { it.index - 1 in shown && it.size > 0 }
-    val top = rows.firstOrNull { it.offset + it.size > info.viewportStartOffset } ?: return null
-    val bottom = rows.lastOrNull { it.offset + it.size <= info.viewportEndOffset } ?: top
-    return NoteTree.jumpEnd(notes, shown, top.index - 1, bottom.index - 1)?.let { it + 1 }
-}
 
 internal fun outlineKeys(notes: List<OrgNote>): List<String> {
     val seen = HashMap<String, Int>()

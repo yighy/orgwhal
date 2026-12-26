@@ -1,12 +1,8 @@
 package io.github.yighy.orgwhal.ui
 
-import androidx.compose.foundation.gestures.animateScrollBy
 
-import androidx.compose.foundation.combinedClickable
 
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 
-import androidx.compose.ui.platform.LocalHapticFeedback
 
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.platform.LocalDensity
@@ -21,16 +17,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import io.github.yighy.orgwhal.data.TemplatesHidden
 import androidx.compose.ui.composed
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.OffsetMapping
@@ -61,7 +51,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.withStyle
 import io.github.yighy.orgwhal.core.Markup
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.Placeholder
@@ -642,134 +631,15 @@ fun SearchResults(
                 )
             }
         }
-        JumpButton(listState, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
-    }
-}
-
-/**
- * A small, faint button over the bottom of a long list, to jump to its end: it shows while the
- * list is scrolled down by hand and goes a moment after it stops. The top is a tap on the top bar.
- *
- * Given [section], a tap goes only to the end of the part being read (the sub-notes of an unfolded
- * note), the item it gives, and a long press to the end; when it gives none, a tap goes to the end.
- */
-@Composable
-fun JumpButton(
-    state: LazyListState,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    section: (() -> Int?)? = null,
-) {
-    val margin = with(LocalDensity.current) { JUMP_SECTION_MARGIN.roundToPx() }
-    JumpButton(
-        interactions = state.interactionSource,
-        inProgress = { state.isScrollInProgress },
-        position = { state.firstVisibleItemIndex * 1_000_000L + state.firstVisibleItemScrollOffset },
-        canDown = { state.canScrollForward },
-        long = { state.layoutInfo.let { it.totalItemsCount > it.visibleItemsInfo.size * JUMP_SCREENS } },
-        onBottom = { state.animateScrollToItem((state.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) },
-        modifier = modifier,
-        enabled = enabled,
-        toSection = section?.let { find -> { find()?.let { item -> { state.scrollToEnd(item, margin) } } } },
-    )
-}
-
-/**
- * Brings [item] to the bottom of the list, [margin] above it: there at once if its size is
- * guessed right (from the items in view), else set right once it is in view.
- */
-private suspend fun LazyListState.scrollToEnd(item: Int, margin: Int) {
-    val info = layoutInfo
-    val sizes = info.visibleItemsInfo.map { it.size }.filter { it > 0 }
-    val guess = if (sizes.isEmpty()) 0 else sizes.sum() / sizes.size
-    val room = info.viewportEndOffset - info.viewportStartOffset - margin
-    animateScrollToItem(item, -(room - guess).coerceAtLeast(0))
-    val shown = layoutInfo.visibleItemsInfo.firstOrNull { it.index == item } ?: return
-    val off = shown.offset + shown.size - (layoutInfo.viewportEndOffset - margin)
-    if (off != 0) animateScrollBy(off.toFloat())
-}
-
-/** [JumpButton] for a page scrolled as a whole (a note). */
-@Composable
-fun JumpButton(state: ScrollState, modifier: Modifier = Modifier, enabled: Boolean = true) = JumpButton(
-    interactions = state.interactionSource,
-    inProgress = { state.isScrollInProgress },
-    position = { state.value.toLong() },
-    canDown = { state.canScrollForward },
-    long = { state.maxValue > state.viewportSize * (JUMP_SCREENS - 1) },
-    onBottom = { state.animateScrollTo(state.maxValue) },
-    modifier = modifier,
-    enabled = enabled,
-)
-
-@Composable
-private fun JumpButton(
-    interactions: InteractionSource,
-    inProgress: () -> Boolean,
-    position: () -> Long,
-    canDown: () -> Boolean,
-    long: () -> Boolean,
-    onBottom: suspend () -> Unit,
-    modifier: Modifier,
-    enabled: Boolean,
-    /** What a tap does when it stops before the end, or null when it goes to the end. */
-    toSection: (() -> (suspend () -> Unit)?)? = null,
-) {
-    var down by remember { mutableStateOf(false) }
-    var byHand by remember { mutableStateOf(false) }
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(interactions) {
-        interactions.interactions.collect { if (it is DragInteraction.Start) byHand = true }
-    }
-    LaunchedEffect(Unit) {
-        var last = position()
-        snapshotFlow(position).collect { now ->
-            if (now != last) down = now > last
-            last = now
-        }
-    }
-    // Only scrolled by hand (a fling included), not when the screen scrolls by itself
-    val scrolling = inProgress()
-    // The list read as it scrolls, each frame: the button only recomposes as what it shows changes
-    val currentEnabled by rememberUpdatedState(enabled)
-    val visible by remember(long, canDown) { derivedStateOf { currentEnabled && shown && down && long() && canDown() } }
-    val toSectionEnd by remember(toSection) { derivedStateOf { visible && toSection?.invoke() != null } }
-    LaunchedEffect(scrolling, byHand) {
-        if (scrolling) {
-            if (byHand) shown = true
-        } else {
-            delay(JUMP_HIDE_MS)
-            shown = false
-            byHand = false
-        }
-    }
-    val scope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
-    AnimatedVisibility(visible, modifier, enter = fadeIn(), exit = fadeOut()) {
-        // One arrow when a tap stops at the end of the part being read, two when it goes to the end
-        val section = toSectionEnd
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.8f),
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ) {
-            Icon(
-                if (section) Icons.Default.KeyboardArrowDown else OrgwhalIcons.DoubleArrowDown,
-                stringResource(if (section) R.string.scroll_to_section_end else R.string.scroll_to_bottom),
-                modifier = Modifier
-                    .combinedClickable(
-                        onClick = { scope.launch { toSection?.invoke()?.invoke() ?: onBottom() } },
-                        onLongClick = toSection?.let {
-                            {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                scope.launch { onBottom() }
-                            }
-                        },
-                    )
-                    .padding(6.dp)
-                    .size(24.dp),
-            )
-        }
+        FastScroller(
+            listState,
+            Modifier.align(Alignment.TopEnd),
+            label = when {
+                agenda != null -> { item -> agendaDayLabel(item.key, today) }
+                notebook -> { item -> (item.key as? String)?.substringBeforeLast('#')?.let { library.file(it)?.title } }
+                else -> null
+            },
+        )
     }
 }
 
@@ -784,15 +654,6 @@ fun Modifier.tapToTop(onTop: suspend () -> Unit): Modifier = composed {
 suspend fun TopAppBarState.expand() {
     animate(heightOffset, 0f) { value, _ -> heightOffset = value }
 }
-
-/** How many screens long a list must be for [JumpButton] to show. */
-private const val JUMP_SCREENS = 3
-
-/** Room left under the end of a part [JumpButton] goes to, for what follows to show. */
-private val JUMP_SECTION_MARGIN = 72.dp
-
-/** How long [JumpButton] stays once the scrolling stops. */
-private const val JUMP_HIDE_MS = 1500L
 
 /** State, priority, title and a details line (tags, planning, [subtitle]). */
 @Composable
