@@ -120,6 +120,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -289,6 +290,7 @@ fun NotebookScreen(
             if (selecting) {
                 SelectionToolbar(viewModel, file, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
             } else if (!viewModel.searchActive) {
+                val density = LocalDensity.current
                 // The header, then one item per note, those folded away of no height
                 FastScroller(
                     listState,
@@ -300,7 +302,16 @@ fun NotebookScreen(
                             displayTitle((NoteTree.ancestors(file.notes, note.index).firstOrNull() ?: note).title)
                         }
                     },
-                    outline = { file.notes.map { OutlineEntry(it.index + 1, it.level, displayTitle(it.title)) } },
+                    // A note brought to the top shows its title under those of the notes it is under
+                    outline = {
+                        val style = if (prefaceDraft == null) settings.noteAncestors else NoteAncestors.Hidden
+                        val spacing = settings.noteSpacing.padding.dp
+                        file.notes.map { note ->
+                            OutlineEntry(note.index + 1, note.level, displayTitle(note.title)) {
+                                ancestorsRoom(file.notes, note.index, style, spacing, density)
+                            }
+                        }
+                    },
                 )
             }
         }
@@ -735,8 +746,7 @@ private fun OutlineAncestors(
     val scope = rememberCoroutineScope()
     fun open(note: OrgNote) {
         // The header comes first; to where its title stays, if it has notes around it
-        val around = NoteTree.ancestors(currentNotes, note.index).size
-        val at = if (around == 0) 0 else place(if (currentStacked) minOf(around, STACKED_MAX - 1) else around) - currentTitleAt
+        val at = ancestorsRoom(currentNotes, note.index, style, spacing, density)
         scope.launch { state.animateScrollToItem(note.index + 1, -at) }
     }
     if (stacked) {
@@ -814,6 +824,20 @@ private fun OutlineAncestors(
 }
 
 /** The most the titles staying at the top of an outline can take. */
+/**
+ * How far down a note's row is to be brought to show its title under [OutlineAncestors]: below
+ * the titles of the notes it is under, which stay there once it is at the top.
+ */
+private fun ancestorsRoom(notes: List<OrgNote>, index: Int, style: NoteAncestors, spacing: Dp, density: Density): Int = with(density) {
+    val around = NoteTree.ancestors(notes, index).size
+    when {
+        around == 0 || style == NoteAncestors.Hidden -> 0
+        style == NoteAncestors.Stacked ->
+            minOf(around, STACKED_MAX - 1) * STACKED_ROW_HEIGHT.roundToPx() - (spacing + 12.dp - STACKED_ROW_HEIGHT / 2).roundToPx()
+        else -> OUTLINE_PATH_HEIGHT.roundToPx()
+    }
+}
+
 private fun titlesHeight(style: NoteAncestors): Dp = when (style) {
     NoteAncestors.Line -> OUTLINE_PATH_HEIGHT
     NoteAncestors.Stacked -> STACKED_ROW_HEIGHT * STACKED_MAX

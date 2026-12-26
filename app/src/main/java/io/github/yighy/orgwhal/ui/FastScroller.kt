@@ -141,15 +141,18 @@ fun FastScroller(
                     null
                 } else {
                     val at = top()?.index ?: 0
-                    Outline(notes, notes.indexOfLast { it.item <= at }.coerceAtLeast(0)) { state.requestScrollToItem(it.item) }
+                    Outline(notes, notes.indexOfLast { it.item <= at }.coerceAtLeast(0)) { state.requestScrollToItem(it.item, -it.room()) }
                 }
             }
         },
     )
 }
 
-/** A note of [FastScroller]'s outline: its list item, its level, its title. */
-class OutlineEntry(val item: Int, val level: Int, val title: String)
+/**
+ * A note of [FastScroller]'s outline: its list item, its level, its title, and how far below the
+ * top of the list it is to be brought (what stays over the list there).
+ */
+class OutlineEntry(val item: Int, val level: Int, val title: String, val room: () -> Int = { 0 })
 
 /** The notes [FastScroller]'s table of contents is made of, [start] the one the list is at. */
 private class Outline(val notes: List<OutlineEntry>, val start: Int, val go: (OutlineEntry) -> Unit) {
