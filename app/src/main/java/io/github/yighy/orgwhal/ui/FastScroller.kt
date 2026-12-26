@@ -31,6 +31,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -42,6 +44,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -59,9 +62,12 @@ import kotlin.math.roundToInt
  * [rows] are the items that take room, in order (the notes not folded away), all of them when
  * null: the handle moves along them, not along items of no height.
  *
- * [marks] (an item and its title, the top-level notes of a notebook) make an index along the edge
- * while the handle is held, each title where the handle brings its item to the top: the handle
- * slid onto one stops there, the item at the top. Too close to the one above, a title is left out.
+ * [outline] (the notes of a notebook, in order) makes an index along the edge while the handle is
+ * held, each title where the handle brings its item to the top: the handle slid onto one stops
+ * there, the item at the top. The top-level titles show, and the next levels too while they fit;
+ * too close to the one above, a title is left out. Slid left, the handle zooms into the part it is
+ * at, if longer than a screen: the edge then runs along that part only, its sub-notes lining it;
+ * slid right, back out.
  */
 @Composable
 fun FastScroller(
@@ -70,14 +76,20 @@ fun FastScroller(
     enabled: Boolean = true,
     rows: (() -> List<Int>)? = null,
     label: (@Composable (LazyListItemInfo) -> String?)? = null,
-    marks: (() -> List<Pair<Int, String>>)? = null,
+    outline: (() -> List<OutlineEntry>)? = null,
 ) {
-    val currentMarks by rememberUpdatedState(marks)
+    val currentOutline by rememberUpdatedState(outline)
     val currentRows by rememberUpdatedState(rows)
+    // The parts zoomed into, the innermost last
+    val scopes = remember { mutableStateListOf<Scope>() }
     fun rowsNow(): List<Int> = currentRows?.invoke() ?: List(state.layoutInfo.totalItemsCount) { it }
     // The first row on screen, and how many there are
     fun top(): LazyListItemInfo? = state.layoutInfo.visibleItemsInfo.firstOrNull { it.size > 0 && it.offset + it.size > 0 }
     fun onScreen() = state.layoutInfo.visibleItemsInfo.count { it.size > 0 }.coerceAtLeast(1)
+    fun rankOf(all: List<Int>, item: Int) = all.binarySearch(item).let { if (it < 0) -it - 1 else it }
+    // The rank the top of the edge is at, and how many ranks the edge runs along
+    fun from() = scopes.lastOrNull()?.from ?: 0
+    fun span(all: List<Int>) = scopes.lastOrNull()?.let { it.to - it.from - 1 } ?: (all.size - onScreen())
     FastScroller(
         interactions = state.interactionSource,
         inProgress = { state.isScrollInProgress },
@@ -85,25 +97,22 @@ fun FastScroller(
         fraction = {
             val all = rowsNow()
             val top = top()
-            val span = all.size - onScreen()
+            val span = span(all)
             when {
-                !state.canScrollForward -> 1f
+                scopes.isEmpty() && !state.canScrollForward -> 1f
                 top == null || span <= 0 -> 0f
-                else -> {
-                    val rank = all.binarySearch(top.index).let { if (it < 0) -it - 1 else it }
-                    ((rank + (-top.offset).toFloat() / top.size) / span).coerceIn(0f, 1f)
-                }
+                else -> ((rankOf(all, top.index) - from() + (-top.offset).toFloat() / top.size) / span).coerceIn(0f, 1f)
             }
         },
         scrollTo = { f ->
             val all = rowsNow()
             if (all.isNotEmpty()) {
-                if (f >= 0.999f) {
+                if (scopes.isEmpty() && f >= 0.999f) {
                     state.requestScrollToItem(all.last())
                 } else {
                     val sizes = state.layoutInfo.visibleItemsInfo.map { it.size }.filter { it > 0 }
                     val guess = if (sizes.isEmpty()) 0 else sizes.sum() / sizes.size
-                    val at = f * (all.size - onScreen()).coerceAtLeast(0)
+                    val at = from() + f * span(all).coerceAtLeast(0)
                     val rank = at.toInt().coerceIn(0, all.lastIndex)
                     state.requestScrollToItem(all[rank], ((at - rank) * guess).toInt())
                 }
@@ -112,21 +121,57 @@ fun FastScroller(
         label = label?.let { l -> @Composable { top()?.let { l(it) } } },
         modifier = modifier,
         enabled = enabled,
-        marks = currentMarks?.let { find ->
+        marks = currentOutline?.let { find ->
             {
                 val all = rowsNow()
-                val span = (all.size - onScreen()).coerceAtLeast(1)
-                find().mapNotNull { (item, title) ->
-                    val rank = all.binarySearch(item).takeIf { it >= 0 } ?: return@mapNotNull null
-                    Mark((rank.toFloat() / span).coerceAtMost(1f), title) { state.requestScrollToItem(item) }
+                val notes = find()
+                // How deep each note is in the outline, levels skipped or not
+                val open = ArrayList<Int>()
+                val depths = notes.map { n ->
+                    while (open.isNotEmpty() && open.last() >= n.level) open.removeAt(open.lastIndex)
+                    open.size.also { open.add(n.level) }
+                }
+                // The note after a note's part
+                fun end(i: Int) = (i + 1 until notes.size).firstOrNull { depths[it] <= depths[i] } ?: notes.size
+                fun endRank(j: Int) = if (j == notes.size) all.size else rankOf(all, notes[j].item)
+                val scope = scopes.lastOrNull()
+                val first = scope?.let { it.note + 1 } ?: 0
+                val last = scope?.let { end(it.note) } ?: notes.size
+                val base = scope?.let { depths[it.note] + 1 } ?: 0
+                val span = span(all).coerceAtLeast(1).toFloat()
+                fun at(rank: Int) = ((rank - from()) / span).coerceIn(0f, 1f)
+                buildList {
+                    if (scope != null) {
+                        val parent = notes[scope.note]
+                        add(Mark(0f, parent.title, -1, { state.requestScrollToItem(parent.item) }))
+                    }
+                    for (i in first until last) {
+                        val rank = all.binarySearch(notes[i].item)
+                        if (rank < 0) continue
+                        val to = endRank(end(i))
+                        // A part shown whole on one screen needs no zooming into
+                        val zoom: (() -> Unit)? = if (to - rank > onScreen()) ({ scopes.add(Scope(i, rank, to)); Unit }) else null
+                        add(Mark(at(rank), notes[i].title, depths[i] - base, { state.requestScrollToItem(notes[i].item) }, zoom))
+                    }
                 }
             }
         },
+        zoomOut = { scopes.removeLastOrNull() != null },
+        reset = { scopes.clear() },
     )
 }
 
-/** A title of [FastScroller]'s index: where along the edge, and going to its item. */
-private class Mark(val at: Float, val title: String, val go: () -> Unit)
+/** A note of [FastScroller]'s outline: its list item, its level, its title. */
+class OutlineEntry(val item: Int, val level: Int, val title: String)
+
+/** A part [FastScroller] is zoomed into: its note in the outline, and the ranks of its rows. */
+private class Scope(val note: Int, val from: Int, val to: Int)
+
+/**
+ * A title of [FastScroller]'s index: where along the edge, how deep below the edge's top level
+ * (-1 for the part zoomed into, at the top), going to its item, and zooming into its part.
+ */
+private class Mark(val at: Float, val title: String, val level: Int, val go: () -> Unit, val zoom: (() -> Unit)? = null)
 
 /** [FastScroller] for a page scrolled as a whole (a note), its bubble saying how far in. */
 @Composable
@@ -157,6 +202,8 @@ private fun FastScroller(
     modifier: Modifier,
     enabled: Boolean,
     marks: (() -> List<Mark>)? = null,
+    zoomOut: () -> Boolean = { false },
+    reset: () -> Unit = {},
 ) {
     var byHand by remember { mutableStateOf(false) }
     var shown by remember { mutableStateOf(false) }
@@ -164,6 +211,8 @@ private fun FastScroller(
     var held by remember { mutableFloatStateOf(0f) }
     // The index's titles shown, for the handle to stop on
     var kept by remember { mutableStateOf(emptyList<Mark>()) }
+    // How many parts the edge is zoomed into
+    var depth by remember { mutableIntStateOf(0) }
     LaunchedEffect(interactions) {
         interactions.interactions.collect { if (it is DragInteraction.Start) byHand = true }
     }
@@ -193,12 +242,33 @@ private fun FastScroller(
             // Where the handle is laid out: the finger is followed from there, the handle moving under it
             var laidOut by remember { mutableFloatStateOf(0f) }
             val f = if (dragging) held else fraction()
-            // The index while held, thinned out so that no two titles overlap
+            // The index while held: as many levels as fit with no two titles overlapping, else the
+            // top level thinned out, the title of the part zoomed into kept if there is room
             val gap = with(LocalDensity.current) { MARK_GAP.toPx() }
-            val shownMarks = remember(dragging, range) {
+            val shownMarks = remember(dragging, range, depth) {
                 if (!dragging) return@remember emptyList()
-                var last = Float.NEGATIVE_INFINITY
-                marks?.invoke().orEmpty().filter { m -> (m.at * range >= last + gap).also { if (it) last = m.at * range } }
+                val all = marks?.invoke().orEmpty()
+                fun thin(ms: List<Mark>): List<Mark> {
+                    var last = Float.NEGATIVE_INFINITY
+                    return ms.filter { m -> (m.at * range >= last + gap).also { if (it) last = m.at * range } }
+                }
+                val children = all.filter { it.level >= 0 }
+                var pick = thin(children.filter { it.level == 0 })
+                for (d in 1..(children.maxOfOrNull { it.level } ?: 0)) {
+                    val more = children.filter { it.level <= d }
+                    val fit = thin(more)
+                    // A title may hide behind a shallower one just above (its part, which leads
+                    // nearly there) and at the very end, all at the bottom, but not behind its like
+                    val kept = fit.toSet()
+                    var above: Mark? = null
+                    val fits = more.all { m ->
+                        if (m in kept) true.also { above = m } else m.at >= 1f || (above?.level ?: Int.MAX_VALUE) < m.level
+                    }
+                    if (!fits) break
+                    pick = fit
+                }
+                val head = all.firstOrNull { it.level < 0 }
+                if (head != null && (pick.firstOrNull()?.at ?: 1f) * range >= gap) listOf(head) + pick else pick
             }
             kept = shownMarks
             // The title the list is at: the last one above the handle
@@ -206,9 +276,15 @@ private fun FastScroller(
             shownMarks.forEach { m ->
                 val active = m === current
                 Text(
-                    m.title,
+                    // The part the handle is at, to zoom into
+                    if (active && m.zoom != null) "‹ ${m.title}" else m.title,
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = when {
+                        active -> MaterialTheme.colorScheme.onPrimaryContainer
+                        m.level < 0 -> MaterialTheme.colorScheme.onSecondaryContainer
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    fontWeight = if (m.level < 0) FontWeight.Bold else null,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -216,7 +292,11 @@ private fun FastScroller(
                         .padding(end = 40.dp)
                         .widthIn(max = 220.dp)
                         .background(
-                            if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            when {
+                                active -> MaterialTheme.colorScheme.primaryContainer
+                                m.level < 0 -> MaterialTheme.colorScheme.secondaryContainer
+                                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
                             RoundedCornerShape(8.dp),
                         )
                         .padding(horizontal = 8.dp, vertical = 2.dp),
@@ -253,17 +333,44 @@ private fun FastScroller(
                             awaitEachGesture {
                                 val down = awaitFirstDown()
                                 down.consume()
-                                val grab = down.position.y
                                 held = currentFraction()
                                 dragging = true
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                // Where the finger and the handle were as the edge last changed
+                                var held0 = held
+                                var finger0 = down.position.y + laidOut
+                                var x0 = down.position.x
+                                val step = ZOOM_STEP.toPx()
                                 var on: Mark? = null
                                 try {
                                     while (true) {
                                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
                                         if (change == null || !change.pressed) break
                                         change.consume()
-                                        val at = ((change.position.y + laidOut - grab) / currentRange).coerceIn(0f, 1f)
+                                        val y = change.position.y + laidOut
+                                        val x = change.position.x
+                                        // Slid left into the part the handle is at, right back out
+                                        val zoom = if (x < x0 - step) {
+                                            kept.lastOrNull { it.level >= 0 && it.at <= held + 0.0001f }?.zoom
+                                        } else {
+                                            null
+                                        }
+                                        val zoomed = when {
+                                            zoom != null -> true.also { zoom(); depth++ }
+                                            x > x0 + step * 0.75f && depth > 0 && zoomOut() -> true.also { depth-- }
+                                            else -> false
+                                        }
+                                        if (zoomed) {
+                                            kept = emptyList()
+                                            held = currentFraction()
+                                            held0 = held
+                                            finger0 = y
+                                            x0 = x
+                                            on = null
+                                            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                                            continue
+                                        }
+                                        val at = (held0 + (y - finger0) / currentRange).coerceIn(0f, 1f)
                                         // Near a title of the index, the handle stops on it
                                         val near = kept.minByOrNull { abs(it.at - at) }
                                             ?.takeIf { abs(it.at - at) * currentRange < MARK_GAP.toPx() / 2 }
@@ -279,6 +386,8 @@ private fun FastScroller(
                                     }
                                 } finally {
                                     dragging = false
+                                    depth = 0
+                                    reset()
                                 }
                             }
                         },
@@ -306,6 +415,9 @@ private const val LONG_SCREENS = 3
 private const val HIDE_MS = 1500L
 
 private val THUMB_HEIGHT = 48.dp
+
+/** How far the handle slides sideways to zoom into a part or back out. */
+private val ZOOM_STEP = 40.dp
 
 /** The room a title of the index takes along the edge. */
 private val MARK_GAP = 28.dp

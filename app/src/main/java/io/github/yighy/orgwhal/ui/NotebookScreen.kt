@@ -168,10 +168,6 @@ fun NotebookScreen(
     val listState = rememberLazyListState()
     // The notes not under a folded one, worked out again only as the folds change
     // The notes under none, the index of the list's fast scroller
-    val topLevel = remember(file.notes) {
-        var level = Int.MAX_VALUE
-        file.notes.filter { (it.level <= level).also { top -> if (top) level = it.level } }
-    }
     val shownNotes by remember(file.notes) { derivedStateOf { NoteTree.visible(file.notes, viewModel::isFolded).mapTo(HashSet()) { it.index } } }
     // The list, under the titles staying at the top: all a note's row goes over on its way to or
     // from the note's screen, else a long one covers the titles and the app bar until it lands
@@ -304,7 +300,7 @@ fun NotebookScreen(
                             displayTitle((NoteTree.ancestors(file.notes, note.index).firstOrNull() ?: note).title)
                         }
                     },
-                    marks = { topLevel.map { it.index + 1 to displayTitle(it.title) } },
+                    outline = { file.notes.map { OutlineEntry(it.index + 1, it.level, displayTitle(it.title)) } },
                 )
             }
         }

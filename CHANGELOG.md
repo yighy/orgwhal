@@ -12,8 +12,9 @@ All notable changes to Orgwhal (named Narwhal up to 0.16.0). Versions follow [Se
   held and slid, it goes anywhere in the list at once, with a bubble saying where (the top-level
   note in a notebook, the day in the agenda, how far in a note). In a notebook, the top-level
   notes' titles line the edge while it is held, as an index: slid onto one, the handle stops and
-  brings that note to the top. The jump to the end of an unfolded note's sub-notes goes with the
-  button
+  brings that note to the top. The next levels show too while they fit, and slid left the handle
+  zooms into the part it is at, the edge then running along that part with its sub-notes; slid
+  right, back out. The jump to the end of an unfolded note's sub-notes goes with the button
 
 ## [0.42.0] - 2026-12-19
 
