@@ -13,7 +13,8 @@ All notable changes to Orgwhal (named Narwhal up to 0.16.0). Versions follow [Se
   agenda, how far in a note). In a notebook, holding it opens a table of contents beside it: the
   top-level notes and the parts the handle is in, sub-notes indented. Slid, it goes from title to
   title, each brought to the top of the list, the titles staying in place; holding still a moment
-  on a part opens it, closing the one open before. The jump to the end of an unfolded note's sub-notes goes with the button
+  on a part opens it, closing the one open before. The jump to the end of an unfolded note's
+  sub-notes goes with the button
 
 ## [0.42.0] - 2026-12-19
 
