@@ -59,12 +59,15 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -80,8 +83,8 @@ import kotlin.math.roundToInt
  * With an [outline] (the notes of a notebook, in order), the handle held opens a table of contents
  * beside it instead, one title under another: the top-level notes, and the parts the handle is in
  * opened out, their sub-notes indented. Slid, the handle goes from title to title, each bringing
- * its note to the top of the list; held a moment on a part, the part opens, and it closes once
- * the handle has left it.
+ * its note to the top of the list. Nothing else moves while it slides: held still a moment on a
+ * part, the part opens, the one open before closing.
  */
 @Composable
 fun FastScroller(
@@ -177,10 +180,8 @@ private class Outline(val notes: List<OutlineEntry>, val start: Int, val go: (Ou
 
     fun hasChildren(i: Int) = children[i].isNotEmpty()
 
-    /** The parts open with the handle on [focus]: those it is in, and itself once [opened]. */
-    fun open(focus: Int, opened: Boolean): Set<Int> =
-        generateSequence(parents[focus].takeIf { it >= 0 }) { parents[it].takeIf { p -> p >= 0 } }.toSet() +
-            listOfNotNull(focus.takeIf { opened && hasChildren(it) })
+    /** The parts [i] is in. */
+    fun path(i: Int): Set<Int> = generateSequence(parents[i].takeIf { it >= 0 }) { parents[it].takeIf { p -> p >= 0 } }.toSet()
 
     /** The titles shown: the top level, and the sub-notes of the parts [open]. */
     fun rows(open: Set<Int>): List<Int> {
@@ -279,7 +280,7 @@ private fun FastScroller(
 
             AnimatedVisibility(
                 contents != null,
-                enter = fadeIn(tween(ANIMATION_MS)) + slideInHorizontally(tween(ANIMATION_MS)) { it / 4 },
+                enter = fadeIn(tween(ANIMATION_MS)) + slideInHorizontally(tween(ANIMATION_MS)) { it / 10 },
                 exit = fadeOut(tween(ANIMATION_MS / 2)),
             ) {
                 (contents ?: lastContents)?.let { c -> Contents(c, height, Modifier.padding(end = 40.dp)) }
@@ -339,16 +340,21 @@ private fun FastScroller(
                                 var finger = down.position.y + laidOut
                                 var offset = 0f
 
-                                // When the title held last changed: held a moment, its part opens
+                                // Since when and where the finger has been still: still a moment on a
+                                // closed part, the part opens
                                 var since = SystemClock.uptimeMillis()
+                                var stillAt = finger
                                 var lastRepeat = since
+                                val still = STILL.toPx()
+                                // Not before the handle has left the title it started on: held
+                                // still as it is taken, nothing opens
+                                var moved = false
 
                                 // Holds [focus], its title where [center] was if there is room for
                                 // all the titles, and away from the ends if there is not; the handle
                                 // goes on it, the finger following on from there
-                                fun hold(o: Outline, focus: Int, opened: Boolean, center: Float) {
+                                fun hold(o: Outline, focus: Int, open: Set<Int>, center: Float) {
                                     val h = currentHeight
-                                    val open = o.open(focus, opened)
                                     val rows = o.rows(open)
                                     val i = rows.indexOf(focus)
                                     val all = rows.size * gap
@@ -369,13 +375,16 @@ private fun FastScroller(
                                 fun go(o: Outline, focus: Int) {
                                     val c = contents ?: return
                                     if (focus == c.focus) return
-                                    hold(o, focus, false, c.top + (c.rows.indexOf(focus) + 0.5f) * gap)
+                                    // The titles stay where they are, the handle moving on to the next
+                                    hold(o, focus, c.open, c.top + (c.rows.indexOf(focus) + 0.5f) * gap)
                                     since = SystemClock.uptimeMillis()
+                                    stillAt = finger
+                                    moved = true
                                     o.go(o.notes[focus])
                                     haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                 }
 
-                                if (toc != null) hold(toc, toc.start, false, finger)
+                                if (toc != null) hold(toc, toc.start, toc.path(toc.start), finger)
                                 try {
                                     while (true) {
                                         val event: PointerEvent? =
@@ -385,21 +394,22 @@ private fun FastScroller(
                                             val o = c.outline
                                             val now = SystemClock.uptimeMillis()
                                             val i = c.rows.indexOf(c.focus)
-                                            val at = finger + offset
                                             val h = currentHeight
+                                            val end = c.top + c.rows.size * gap
                                             when {
-                                                // Held at an end of the edge, the titles beyond it come one by one
-                                                (at < gap || finger < gap / 2) && i > 0 && now - lastRepeat >= REPEAT_MS -> {
+                                                // Held at an end of the edge with titles hidden beyond it,
+                                                // they come one by one
+                                                finger < gap && c.top < -1f && i > 0 && now - lastRepeat >= REPEAT_MS -> {
                                                     lastRepeat = now
                                                     go(o, c.rows[i - 1])
                                                 }
-                                                (at > h - gap || finger > h - gap / 2) && i < c.rows.lastIndex && now - lastRepeat >= REPEAT_MS -> {
+                                                finger > h - gap && end > h + 1f && i < c.rows.lastIndex && now - lastRepeat >= REPEAT_MS -> {
                                                     lastRepeat = now
                                                     go(o, c.rows[i + 1])
                                                 }
-                                                // Held a moment on a closed part, it opens
-                                                c.focus !in c.open && o.hasChildren(c.focus) && now - since >= OPEN_MS -> {
-                                                    hold(o, c.focus, true, c.top + (i + 0.5f) * gap)
+                                                // Held still a moment on a closed part, it opens, the one open before closing
+                                                moved && c.focus !in c.open && o.hasChildren(c.focus) && now - since >= OPEN_MS -> {
+                                                    hold(o, c.focus, o.path(c.focus) + c.focus, c.top + (i + 0.5f) * gap)
                                                     haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                                                 }
                                             }
@@ -409,6 +419,10 @@ private fun FastScroller(
                                         if (change == null || !change.pressed) break
                                         change.consume()
                                         finger = change.position.y + laidOut
+                                        if (abs(finger - stillAt) > still) {
+                                            since = SystemClock.uptimeMillis()
+                                            stillAt = finger
+                                        }
                                         if (toc != null) {
                                             // The title under the handle, which follows the finger
                                             val c = contents ?: continue
@@ -467,9 +481,9 @@ private fun Contents(c: Contents, height: Float, modifier: Modifier) {
                     layout(p.width, p.height) { p.place(0, 0) }
                 }
                 .width(CONTENTS_WIDTH),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shadowElevation = 3.dp,
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shadowElevation = 1.dp,
         ) {}
         c.rows.forEachIndexed { i, note ->
             val y = c.top + i * gap
@@ -480,7 +494,7 @@ private fun Contents(c: Contents, height: Float, modifier: Modifier) {
                     note in c.open -> "▾ "
                     else -> "▸ "
                 }
-                key(note) { ContentsTitle(mark + c.outline.notes[note].title, c.outline.depths[note], note == c.focus, y) }
+                key(note) { ContentsTitle(mark, c.outline.notes[note].title, c.outline.depths[note], note == c.focus, y) }
             }
         }
     }
@@ -488,7 +502,7 @@ private fun Contents(c: Contents, height: Float, modifier: Modifier) {
 
 /** A title of [FastScroller]'s table of contents, gliding as titles open out above it. */
 @Composable
-private fun ContentsTitle(title: String, depth: Int, held: Boolean, y: Float) {
+private fun ContentsTitle(mark: String, title: String, depth: Int, held: Boolean, y: Float) {
     val colors = MaterialTheme.colorScheme
     val at by animateFloatAsState(y, spring(stiffness = Spring.StiffnessMediumLow), label = "title place")
     // Each title fades in as its part opens
@@ -500,7 +514,11 @@ private fun ContentsTitle(title: String, depth: Int, held: Boolean, y: Float) {
         label = "title back",
     )
     val fore by animateColorAsState(
-        if (held) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        when {
+            held -> colors.onPrimaryContainer
+            depth == 0 -> colors.onSurface
+            else -> colors.onSurfaceVariant
+        },
         tween(ANIMATION_MS / 2),
         label = "title text",
     )
@@ -511,16 +529,21 @@ private fun ContentsTitle(title: String, depth: Int, held: Boolean, y: Float) {
             .padding(vertical = 2.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
+        val faded = colors.outline
         Text(
-            title,
-            style = MaterialTheme.typography.labelLarge,
+            buildAnnotatedString {
+                // The open or closed mark lighter than the title
+                val markColor = if (held) fore else faded
+                withStyle(SpanStyle(color = markColor.copy(alpha = markColor.alpha * alpha.value))) { append(mark) }
+                append(title)
+            },
+            style = MaterialTheme.typography.labelMedium,
             color = fore.copy(alpha = fore.alpha * alpha.value),
-            fontWeight = if (depth == 0) FontWeight.Bold else null,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
-                .background(back.copy(alpha = back.alpha * alpha.value), RoundedCornerShape(8.dp))
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+                .background(back.copy(alpha = back.alpha * alpha.value), RoundedCornerShape(6.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
 }
@@ -537,21 +560,24 @@ private val THUMB_HEIGHT = 48.dp
 private const val ANIMATION_MS = 250
 
 /** How often the next title comes, the handle held at an end of the edge. */
-private const val REPEAT_MS = 120L
+private const val REPEAT_MS = 160L
 
 /** How long the handle stays on a part's title for it to open. */
-private const val OPEN_MS = 400L
+private const val OPEN_MS = 500L
+
+/** How far the finger may move and still be held still, for a part to open. */
+private val STILL = 6.dp
 
 /** How often the held handle looks whether it has stayed long enough. */
 private const val POLL_MS = 40L
 
 /** The room a title of the table of contents takes. */
-private val ROW_HEIGHT = 30.dp
+private val ROW_HEIGHT = 32.dp
 
 /** How far right a sub-note's title is from its part's. */
-private val INDENT = 14.dp
+private val INDENT = 12.dp
 
-private val CONTENTS_WIDTH = 240.dp
+private val CONTENTS_WIDTH = 200.dp
 
 /** The room around the titles on the table of contents' sheet. */
-private val SHEET_PADDING = 6.dp
+private val SHEET_PADDING = 4.dp
